@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Noto Nastaliq Urdu', 'Noto Sans Arabic', serif;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+
+  body {
+    line-height: 2.05;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: 'Noto Nastaliq Urdu', 'Noto Sans Arabic', serif;
+    text-wrap: balance;
+  }
+
+  input,
+  select,
+  textarea {
+    font-family: 'Plus Jakarta Sans', 'Noto Sans Arabic', 'Noto Nastaliq Urdu', sans-serif;
+    line-height: 1.75;
+  }
+}
+
+.latin {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  direction: ltr;
+  unicode-bidi: embed;
+  font-variant-numeric: tabular-nums;
+}
+
+.urdu-ui {
+  font-family: 'Noto Sans Arabic', 'Noto Nastaliq Urdu', sans-serif;
+  line-height: 1.65;
+}

@@ -1,0 +1,6 @@
+{
+  "name": "رانا راحیل فوٹو سٹیٹ اینڈ فوٹو سٹوڈیو | ہرنولی",
+  "description": "رانا راحیل فوٹو سٹیٹ اینڈ فوٹو سٹوڈیو ہرنولی — فوٹو کاپی، کلر پرنٹ، تصاویر، اسکیننگ اور آن لائن سہولیات",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
