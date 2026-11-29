@@ -20,6 +20,7 @@ import {
 import {
   SERVICE_CATEGORIES,
   SHOP_SERVICES,
+  formatServiceRate,
   type ServiceCategory,
   type ServiceIconKey,
   type ShopService,
@@ -207,22 +208,35 @@ export function ServicesSection({
                     </p>
                   </div>
 
-                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-slate-100 pt-3.5">
-                    <span className="urdu-ui text-xs text-slate-500">
-                      {service.categoryLabel}
-                    </span>
+                  <div className="mt-5 border-t border-slate-100 pt-3.5">
+                    <div className="urdu-ui text-xs font-bold text-[#1256a5]">
+                      {typeof service.rate === 'number' ? (
+                        <>
+                          <span className="latin">{service.rate}</span> روپے ·{' '}
+                          {service.unitLabel}
+                        </>
+                      ) : (
+                        formatServiceRate(service.rate, service.unitLabel)
+                      )}
+                    </div>
 
-                    <button
-                      type="button"
-                      onClick={() => handleChoose(service)}
-                      className={`urdu-ui min-h-[38px] whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[#1256a5] ${
-                        isSelected
-                          ? 'bg-[#092c55] text-white'
-                          : 'bg-slate-100 text-[#092c55] hover:bg-[#1256a5] hover:text-white'
-                      }`}
-                    >
-                      {isSelected ? 'منتخب شدہ' : 'آرڈر کریں'}
-                    </button>
+                    <div className="mt-2.5 flex items-center justify-between gap-2">
+                      <span className="urdu-ui text-xs text-slate-500">
+                        {service.categoryLabel}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => handleChoose(service)}
+                        className={`urdu-ui min-h-[38px] whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-[#1256a5] ${
+                          isSelected
+                            ? 'bg-[#092c55] text-white'
+                            : 'bg-slate-100 text-[#092c55] hover:bg-[#1256a5] hover:text-white'
+                        }`}
+                      >
+                        {isSelected ? 'منتخب شدہ' : 'آرڈر کریں'}
+                      </button>
+                    </div>
                   </div>
                 </article>
               );

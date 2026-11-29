@@ -31,32 +31,39 @@ export function Hero() {
             </div>
 
             <h1 className="mt-5 text-[clamp(2.1rem,3.6vw,3.35rem)] font-bold leading-[1.72] text-[#092c55]">
-              ہر قسم کی فوٹو کاپی، پرنٹنگ اور آن لائن سہولیات ایک ہی جگہ
+              فوٹو کاپی، پرنٹنگ اور آن لائن سہولیات ایک ہی جگہ
             </h1>
 
             <p className="mt-5 max-w-2xl text-base leading-[2.1] text-slate-600 sm:text-lg">
-              رانا راحیل فوٹو سٹیٹ اینڈ فوٹو سٹوڈیو ہرنولی میں خوش آمدید۔ معیاری
-              پرنٹنگ، فوری پاسپورٹ تصاویر، کمپوزنگ اور نادرا ای سہولت سمیت تمام
-              دفتری کام مناسب قیمت پر کروائیں۔
+              رانا راحیل فوٹو سٹیٹ اینڈ فوٹو سٹوڈیو ہرنولی میں خوش آمدید — آپ کے تمام
+              فوٹو سٹیٹ، پرنٹنگ، دستاویزات اور آن لائن کام کے لیے قابلِ اعتماد مرکز۔
+              معیاری کام، مناسب نرخ اور بہترین سہولت۔
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-4">
+            <div className="mt-8 flex flex-wrap items-center gap-3.5">
               <a
                 href="#order"
-                className="urdu-ui inline-flex min-h-[46px] items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#1256a5] px-7 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#092c55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1256a5]"
+                className="urdu-ui inline-flex min-h-[46px] items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-[#1256a5] px-6 py-2.5 text-sm font-bold text-white transition-colors duration-150 hover:bg-[#092c55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1256a5]"
               >
-                <span>آن لائن آرڈر کریں</span>
+                <span>آرڈر جمع کروائیں</span>
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              </a>
+
+              <a
+                href="#rates"
+                className="urdu-ui inline-flex min-h-[46px] items-center justify-center whitespace-nowrap rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-[#092c55] transition-colors duration-150 hover:border-[#1256a5] hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1256a5]"
+              >
+                ریٹ لسٹ دیکھیں
               </a>
 
               <a
                 href={`https://wa.me/${SHOP_WHATSAPP_NUMBER}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="urdu-ui inline-flex min-h-[46px] items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-6 py-2.5 text-sm font-semibold text-slate-800 transition-colors duration-150 hover:border-[#1256a5] hover:text-[#092c55] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1256a5]"
+                className="urdu-ui inline-flex min-h-[46px] items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-800 transition-colors duration-150 hover:border-emerald-700 hover:text-emerald-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
               >
                 <MessageCircle className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                <span>واٹس ایپ پر رابطہ</span>
+                <span>واٹس ایپ رابطہ</span>
               </a>
             </div>
           </div>

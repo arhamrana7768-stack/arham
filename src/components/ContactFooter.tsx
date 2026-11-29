@@ -100,7 +100,7 @@ export function ContactFooter() {
               رانا راحیل فوٹو سٹیٹ اینڈ فوٹو سٹوڈیو
             </div>
             <p className="urdu-ui mt-1 text-xs text-blue-200">
-              ہرنولی، میانوالی · کم وقت · مناسب قیمت · معیاری سروس
+              {SHOP_ADDRESS} · آپ کی خدمت، ہماری ترجیح
             </p>
           </div>
 
@@ -113,8 +113,8 @@ export function ContactFooter() {
             >
               ایڈمن سے رابطہ
             </a>
-            <p className="latin text-xs text-blue-300">
-              © 2026 Rana Raheel Photo State & Photo Studio
+            <p className="urdu-ui text-xs text-blue-300">
+              <span className="latin">© 2026</span> — جملہ حقوق محفوظ ہیں
             </p>
           </div>
         </div>

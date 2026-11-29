@@ -23,7 +23,13 @@ export function Navbar() {
             href="#services"
             className="urdu-ui whitespace-nowrap shrink-0 underline-offset-8 transition-colors hover:text-[#092c55] hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1256a5]"
           >
-            ہماری سہولیات
+            ہماری خدمات
+          </a>
+          <a
+            href="#rates"
+            className="urdu-ui whitespace-nowrap shrink-0 underline-offset-8 transition-colors hover:text-[#092c55] hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1256a5]"
+          >
+            ریٹ لسٹ
           </a>
           <a
             href="#order"
@@ -32,16 +38,10 @@ export function Navbar() {
             آن لائن آرڈر
           </a>
           <a
-            href="#portal"
+            href="#account"
             className="urdu-ui whitespace-nowrap shrink-0 underline-offset-8 transition-colors hover:text-[#092c55] hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1256a5]"
           >
-            آرڈر ٹریکنگ و پورٹل
-          </a>
-          <a
-            href="#contact"
-            className="urdu-ui whitespace-nowrap shrink-0 underline-offset-8 transition-colors hover:text-[#092c55] hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1256a5]"
-          >
-            رابطہ
+            اکاؤنٹ و ٹریکنگ
           </a>
         </nav>
 

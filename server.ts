@@ -9,18 +9,31 @@ dotenv.config();
 
 type OrderStatus = 'pending' | 'printing' | 'ready' | 'completed' | 'cancelled';
 
+interface StoredOrderFile {
+  id: string;
+  originalFileName: string;
+  storedFileName: string;
+  fileMimeType: string;
+  fileSizeBytes: number;
+}
+
 interface StoredOrder {
   id: string;
   customer: string;
   phone: string;
   phoneNormalized: string;
+  customerCnic?: string | null;
   serviceId: string;
   serviceTitle: string;
   printSide: string;
   copies: number;
+  rate: number | null;
+  estimatedTotal: number | null;
+  finalPrice: number | null;
   details: string;
   adminNote: string;
   status: OrderStatus;
+  files?: StoredOrderFile[];
   originalFileName: string | null;
   storedFileName: string | null;
   fileMimeType: string | null;
@@ -34,6 +47,16 @@ interface ScryptHashRecord {
   hash: string;
 }
 
+interface StoredCustomerUser {
+  cnicNormalized: string;
+  cnicFormatted: string;
+  dob: string;
+  phone: string;
+  phoneNormalized: string;
+  passwordHash: ScryptHashRecord;
+  createdAt: string;
+}
+
 interface AuthConfigStore {
   adminHash?: ScryptHashRecord;
 }
@@ -41,6 +64,9 @@ interface AuthConfigStore {
 interface AuthSessionPayload {
   role: 'admin' | 'customer';
   phoneNormalized?: string;
+  cnicNormalized?: string;
+  cnicFormatted?: string;
+  dob?: string;
   exp: number;
 }
 
@@ -48,24 +74,25 @@ interface AuthenticatedRequest extends Request {
   session?: AuthSessionPayload;
 }
 
-const VALID_SERVICES: Record<string, string> = {
-  'bw-photocopy': 'بلیک اینڈ وائٹ فوٹو کاپی',
-  'color-photocopy': 'کلر فوٹو کاپی',
-  'color-printing': 'کلر پرنٹنگ',
-  'bw-printing': 'بلیک اینڈ وائٹ پرنٹنگ',
-  'passport-photos': 'پاسپورٹ سائز تصاویر',
-  'urgent-photo-print': 'ارجنٹ فوٹو پرنٹنگ',
-  'document-scanning': 'دستاویزات اسکیننگ',
-  'document-lamination': 'دستاویزات لیمینیشن',
-  'urdu-english-composing': 'اردو اور انگلش کمپوزنگ',
-  'cv-resume': 'سی وی اور ریزیومے',
-  'online-form-filling': 'آن لائن فارم فلنگ',
-  'online-job-apply': 'آن لائن جاب اپلائی',
-  'govt-fee-payment': 'گورنمنٹ فیس ادائیگی',
-  'driving-license': 'ڈرائیونگ لائسنس سروسز',
-  'vehicle-token-tax': 'گاڑیوں کا ٹوکن ٹیکس',
-  'nadra-esahulat': 'نادرا ای سہولت',
-  'jazzcash-easypaisa': 'جاز کیش اور ایزی پیسہ',
+const VALID_SERVICES: Record<string, { title: string; rate: number | null }> = {
+  'bw-photocopy': { title: 'بلیک اینڈ وائٹ فوٹو کاپی', rate: 20 },
+  'color-photocopy': { title: 'کلر فوٹو کاپی', rate: 50 },
+  'color-printing': { title: 'کلر پرنٹنگ', rate: 30 },
+  'bw-printing': { title: 'بلیک اینڈ وائٹ پرنٹنگ', rate: 20 },
+  'passport-photos': { title: 'پاسپورٹ سائز تصاویر', rate: 100 },
+  'urgent-photo-print': { title: 'فوری فوٹو پرنٹنگ', rate: 150 },
+  'document-scanning': { title: 'دستاویزات اسکیننگ', rate: 20 },
+  'document-lamination': { title: 'دستاویزات لیمینیشن', rate: 60 },
+  'urdu-english-composing': { title: 'اردو اور انگلش کمپوزنگ', rate: 200 },
+  'cv-resume': { title: 'سی وی اور ریزیومے بنانا', rate: 300 },
+  'atomic-c5-docs': { title: 'اٹامک چائنا C-5 پروجیکٹ دستاویزات', rate: 350 },
+  'online-form-filling': { title: 'آن لائن فارم فلنگ', rate: null },
+  'online-job-apply': { title: 'آن لائن جاب درخواستیں (آرمی، پی اے ایف وغیرہ)', rate: 200 },
+  'govt-fee-payment': { title: 'سرکاری فیس جمع کروانا', rate: null },
+  'driving-license': { title: 'ڈرائیونگ لائسنس خدمات', rate: null },
+  'vehicle-token-tax': { title: 'گاڑی ٹوکن ٹیکس', rate: null },
+  'nadra-esahulat': { title: 'نادرا ای سہولت', rate: null },
+  'jazzcash-easypaisa': { title: 'جاز کیش اور ایزی پیسہ', rate: null },
 };
 
 const VALID_PRINT_SIDES = new Set([
@@ -91,10 +118,12 @@ const ALLOWED_EXTENSIONS = new Set([
   '.docx',
 ]);
 
-const MAX_FILE_BYTES = 8 * 1024 * 1024;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_FILES_PER_ORDER = 10;
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const UPLOADS_DIR = path.resolve(DATA_DIR, 'uploads');
 const ORDERS_FILE = path.resolve(DATA_DIR, 'orders.json');
+const USERS_FILE = path.resolve(DATA_DIR, 'users.json');
 const AUTH_FILE = path.resolve(DATA_DIR, 'auth-config.json');
 
 const SESSION_KEY =
@@ -102,8 +131,8 @@ const SESSION_KEY =
     ? Buffer.from(process.env.SESSION_SECRET.trim(), 'utf8')
     : crypto.randomBytes(32);
 
-let writeChain: Promise<void> = Promise.resolve();
-function enqueueWrite(task: () => Promise<void>): Promise<void> {
+let writeChain: Promise<unknown> = Promise.resolve();
+function enqueueWrite<T>(task: () => Promise<T>): Promise<T> {
   const next = writeChain.then(task, task);
   writeChain = next.catch(() => {});
   return next;
@@ -128,6 +157,22 @@ async function readOrders(): Promise<StoredOrder[]> {
 async function writeOrders(orders: StoredOrder[]): Promise<void> {
   await ensureStorage();
   await fs.writeFile(ORDERS_FILE, JSON.stringify(orders, null, 2), 'utf8');
+}
+
+async function readUsers(): Promise<StoredCustomerUser[]> {
+  await ensureStorage();
+  try {
+    const raw = await fs.readFile(USERS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as StoredCustomerUser[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeUsers(users: StoredCustomerUser[]): Promise<void> {
+  await ensureStorage();
+  await fs.writeFile(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
 }
 
 async function readAuthConfig(): Promise<AuthConfigStore> {
@@ -171,6 +216,13 @@ function normalizePakistaniPhone(raw: string): string | null {
   return match ? `0${match[1]}` : null;
 }
 
+function normalizeCnic(raw: string): { digits: string; formatted: string } | null {
+  const digits = raw.replace(/\D/g, '');
+  if (!/^\d{13}$/.test(digits)) return null;
+  const formatted = `${digits.slice(0, 5)}-${digits.slice(5, 12)}-${digits.slice(12)}`;
+  return { digits, formatted };
+}
+
 function signSessionToken(payload: AuthSessionPayload): string {
   const body = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto.createHmac('sha256', SESSION_KEY).update(body).digest('base64url');
@@ -204,7 +256,41 @@ function verifySessionToken(token: string): AuthSessionPayload | null {
   }
 }
 
+function getOptionalSession(req: Request): AuthSessionPayload | null {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return null;
+  return verifySessionToken(header.slice('Bearer '.length).trim());
+}
+
 function sanitizeOrderForClient(order: StoredOrder) {
+  const normalizedFiles: Array<{
+    id: string;
+    originalFileName: string;
+    fileSizeBytes: number;
+  }> = Array.isArray(order.files)
+    ? order.files.map((f) => ({
+        id: f.id,
+        originalFileName: f.originalFileName,
+        fileSizeBytes: f.fileSizeBytes,
+      }))
+    : order.storedFileName && order.originalFileName
+      ? [
+          {
+            id: 'legacy-0',
+            originalFileName: order.originalFileName,
+            fileSizeBytes: order.fileSizeBytes ?? 0,
+          },
+        ]
+      : [];
+
+  const effectiveRate = typeof order.rate === 'number' ? order.rate : null;
+  const computedEstimated =
+    typeof order.estimatedTotal === 'number'
+      ? order.estimatedTotal
+      : effectiveRate !== null
+        ? effectiveRate * order.copies
+        : null;
+
   return {
     id: order.id,
     customer: order.customer,
@@ -213,12 +299,17 @@ function sanitizeOrderForClient(order: StoredOrder) {
     serviceTitle: order.serviceTitle,
     printSide: order.printSide,
     copies: order.copies,
+    rate: effectiveRate,
+    estimatedTotal: computedEstimated,
+    finalPrice: typeof order.finalPrice === 'number' ? order.finalPrice : null,
     details: order.details,
     adminNote: order.adminNote,
     status: order.status,
-    originalFileName: order.originalFileName,
-    hasAttachment: Boolean(order.storedFileName),
-    fileSizeBytes: order.fileSizeBytes,
+    files: normalizedFiles,
+    originalFileName:
+      normalizedFiles[0]?.originalFileName ?? order.originalFileName ?? null,
+    hasAttachment: normalizedFiles.length > 0 || Boolean(order.storedFileName),
+    fileSizeBytes: normalizedFiles[0]?.fileSizeBytes ?? order.fileSizeBytes ?? null,
     createdAt: order.createdAt,
     updatedAt: order.updatedAt,
   };
@@ -242,7 +333,6 @@ function requireAuth(allowedRoles: Array<'admin' | 'customer'>) {
   };
 }
 
-// Simple in-memory login attempt limiter per IP
 const loginFailures = new Map<string, { count: number; resetAt: number }>();
 function checkRateLimit(ip: string): boolean {
   const now = Date.now();
@@ -270,9 +360,8 @@ async function startServer() {
   const app = express();
 
   app.disable('x-powered-by');
-  app.use(express.json({ limit: '12mb' }));
+  app.use(express.json({ limit: '75mb' }));
 
-  // Auth status endpoint
   app.get('/api/auth/status', async (_req: Request, res: Response) => {
     const envAdmin = process.env.ADMIN_CODE?.trim() ?? '';
     const config = await readAuthConfig();
@@ -282,7 +371,6 @@ async function startServer() {
     });
   });
 
-  // One-time first-run bootstrap for preview when env ADMIN_CODE is not yet set
   app.post('/api/auth/bootstrap', async (req: Request, res: Response) => {
     const body = req.body as { adminCode?: unknown };
     const rawAdmin = typeof body?.adminCode === 'string' ? body.adminCode.trim() : '';
@@ -314,6 +402,88 @@ async function startServer() {
     res.json({ ok: true });
   });
 
+  // Customer registration via CNIC + DOB + Phone + Password
+  app.post('/api/auth/register', async (req: Request, res: Response) => {
+    const body = req.body as {
+      cnic?: unknown;
+      dob?: unknown;
+      phone?: unknown;
+      password?: unknown;
+    };
+
+    const rawCnic = typeof body?.cnic === 'string' ? body.cnic.trim() : '';
+    const cnicInfo = normalizeCnic(rawCnic);
+    const dob = typeof body?.dob === 'string' ? body.dob.trim() : '';
+    const rawPhone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    const phoneNormalized = normalizePakistaniPhone(rawPhone);
+    const password = typeof body?.password === 'string' ? body.password : '';
+
+    if (!cnicInfo) {
+      res.status(400).json({ error: 'درست 13 ہندسوں کا شناختی کارڈ نمبر درج کریں۔' });
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dob) || Number.isNaN(Date.parse(dob))) {
+      res.status(400).json({ error: 'درست تاریخِ پیدائش درج کریں۔' });
+      return;
+    }
+    if (!phoneNormalized) {
+      res
+        .status(400)
+        .json({ error: 'درست پاکستانی موبائل نمبر درج کریں (مثلاً 03001234567)۔' });
+      return;
+    }
+    if (password.length < 6 || password.length > 128) {
+      res.status(400).json({ error: 'پاس ورڈ کم از کم 6 حروف کا ہونا چاہیے۔' });
+      return;
+    }
+
+    const createdUser = await enqueueWrite<StoredCustomerUser | null>(async () => {
+      const users = await readUsers();
+      if (users.some((u) => u.cnicNormalized === cnicInfo.digits)) {
+        return null;
+      }
+
+      const user: StoredCustomerUser = {
+        cnicNormalized: cnicInfo.digits,
+        cnicFormatted: cnicInfo.formatted,
+        dob,
+        phone: phoneNormalized,
+        phoneNormalized,
+        passwordHash: hashSecret(password),
+        createdAt: new Date().toISOString(),
+      };
+      users.push(user);
+      await writeUsers(users);
+      return user;
+    });
+
+    if (!createdUser) {
+      res.status(409).json({
+        error: 'اس شناختی کارڈ نمبر پر اکاؤنٹ پہلے سے موجود ہے۔',
+      });
+      return;
+    }
+
+    const token = signSessionToken({
+      role: 'customer',
+      phoneNormalized: createdUser.phoneNormalized,
+      cnicNormalized: createdUser.cnicNormalized,
+      cnicFormatted: createdUser.cnicFormatted,
+      dob: createdUser.dob,
+      exp: Date.now() + 24 * 60 * 60 * 1000,
+    });
+
+    res.status(201).json({
+      token,
+      role: 'customer',
+      profile: {
+        cnic: createdUser.cnicFormatted,
+        phone: createdUser.phoneNormalized,
+        dob: createdUser.dob,
+      },
+    });
+  });
+
   // Role login (admin or customer)
   app.post('/api/auth/login', async (req: Request, res: Response) => {
     const ip = req.ip || 'unknown';
@@ -328,18 +498,25 @@ async function startServer() {
       role?: unknown;
       code?: unknown;
       phone?: unknown;
+      cnic?: unknown;
+      password?: unknown;
     };
     const role = body?.role === 'admin' || body?.role === 'customer' ? body.role : null;
-    const code = typeof body?.code === 'string' ? body.code.trim() : '';
 
-    if (!role || !code) {
-      res.status(400).json({ error: 'مطلوبہ کوڈ درج کریں۔' });
+    if (!role) {
+      res.status(400).json({ error: 'مطلوبہ تفصیلات درج کریں۔' });
       return;
     }
 
     const config = await readAuthConfig();
 
     if (role === 'admin') {
+      const code = typeof body?.code === 'string' ? body.code.trim() : '';
+      if (!code) {
+        res.status(400).json({ error: 'ایڈمن کوڈ درج کریں۔' });
+        return;
+      }
+
       const envAdmin = process.env.ADMIN_CODE?.trim() ?? '';
       let valid = false;
       if (envAdmin) {
@@ -368,21 +545,60 @@ async function startServer() {
       return;
     }
 
-    // Customer login verifies mobile number + any valid tracking number belonging to that number
+    // Customer Mode 1: CNIC + Password
+    const rawCnic = typeof body?.cnic === 'string' ? body.cnic.trim() : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+    if (rawCnic || password) {
+      const cnicInfo = normalizeCnic(rawCnic);
+      if (!cnicInfo || !password) {
+        res.status(400).json({ error: 'شناختی کارڈ نمبر اور پاس ورڈ دونوں درج کریں۔' });
+        return;
+      }
+
+      const users = await readUsers();
+      const matchedUser = users.find((u) => u.cnicNormalized === cnicInfo.digits);
+      if (!matchedUser || !verifySecretHash(password, matchedUser.passwordHash)) {
+        recordLoginFailure(ip);
+        res.status(401).json({ error: 'شناختی کارڈ نمبر یا پاس ورڈ غلط ہے۔' });
+        return;
+      }
+
+      clearLoginFailures(ip);
+      const token = signSessionToken({
+        role: 'customer',
+        phoneNormalized: matchedUser.phoneNormalized,
+        cnicNormalized: matchedUser.cnicNormalized,
+        cnicFormatted: matchedUser.cnicFormatted,
+        dob: matchedUser.dob,
+        exp: Date.now() + 24 * 60 * 60 * 1000,
+      });
+      res.json({
+        token,
+        role: 'customer',
+        profile: {
+          cnic: matchedUser.cnicFormatted,
+          phone: matchedUser.phoneNormalized,
+          dob: matchedUser.dob,
+        },
+      });
+      return;
+    }
+
+    // Customer Mode 2: Phone + Tracking Number
     const rawPhone = typeof body?.phone === 'string' ? body.phone.trim() : '';
+    const code = typeof body?.code === 'string' ? body.code.trim() : '';
     const phoneNormalized = normalizePakistaniPhone(rawPhone);
-    if (!phoneNormalized) {
+    if (!phoneNormalized || !code) {
       res
         .status(400)
-        .json({ error: 'درست پاکستانی موبائل نمبر درج کریں (مثلاً 03001234567)۔' });
+        .json({ error: 'موبائل نمبر اور ٹریکنگ نمبر یا شناختی کارڈ اور پاس ورڈ درج کریں۔' });
       return;
     }
 
     const trackingCode = code.toUpperCase();
     const orders = await readOrders();
     const matchedOrder = orders.find(
-      (o) =>
-        o.id.toUpperCase() === trackingCode && o.phoneNormalized === phoneNormalized
+      (o) => o.id.toUpperCase() === trackingCode && o.phoneNormalized === phoneNormalized
     );
 
     if (!matchedOrder) {
@@ -399,7 +615,15 @@ async function startServer() {
       phoneNormalized,
       exp: Date.now() + 24 * 60 * 60 * 1000,
     });
-    res.json({ token, role: 'customer', phone: phoneNormalized });
+    res.json({
+      token,
+      role: 'customer',
+      profile: {
+        cnic: '',
+        phone: phoneNormalized,
+        dob: '',
+      },
+    });
   });
 
   app.get(
@@ -409,11 +633,13 @@ async function startServer() {
       res.json({
         role: req.session?.role,
         phone: req.session?.phoneNormalized ?? null,
+        cnic: req.session?.cnicFormatted ?? null,
+        dob: req.session?.dob ?? null,
       });
     }
   );
 
-  // Create new order + optional attachment
+  // Create new order + up to 10 attachments (max 5 MB each)
   app.post('/api/orders', async (req: Request, res: Response) => {
     const body = req.body as {
       customer?: unknown;
@@ -421,7 +647,13 @@ async function startServer() {
       serviceId?: unknown;
       printSide?: unknown;
       copies?: unknown;
+      rate?: unknown;
       details?: unknown;
+      files?: Array<{
+        name?: unknown;
+        type?: unknown;
+        dataBase64?: unknown;
+      }> | null;
       file?: {
         name?: unknown;
         type?: unknown;
@@ -433,7 +665,7 @@ async function startServer() {
     const rawPhone = typeof body?.phone === 'string' ? body.phone.trim() : '';
     const phoneNormalized = normalizePakistaniPhone(rawPhone);
     const serviceId = typeof body?.serviceId === 'string' ? body.serviceId.trim() : '';
-    const serviceTitle = VALID_SERVICES[serviceId];
+    const serviceMeta = VALID_SERVICES[serviceId];
     const printSide =
       typeof body?.printSide === 'string' && VALID_PRINT_SIDES.has(body.printSide)
         ? body.printSide
@@ -441,6 +673,18 @@ async function startServer() {
     const copies = Number(body?.copies);
     const details =
       typeof body?.details === 'string' ? body.details.trim().slice(0, 1000) : '';
+
+    let customRate: number | null = null;
+    if (body?.rate !== undefined && body?.rate !== null && body?.rate !== '') {
+      const parsedRate = Number(body.rate);
+      if (!Number.isInteger(parsedRate) || parsedRate < 0 || parsedRate > 500000) {
+        res
+          .status(400)
+          .json({ error: 'درج کردہ ریٹ 0 سے 500,000 روپے کے درمیان صحیح عدد ہونا چاہیے۔' });
+        return;
+      }
+      customRate = parsedRate;
+    }
 
     if (customer.length < 2 || customer.length > 80) {
       res.status(400).json({ error: 'براہِ کرم اپنا درست نام درج کریں۔' });
@@ -452,7 +696,7 @@ async function startServer() {
         .json({ error: 'درست پاکستانی موبائل نمبر درج کریں (مثلاً 03001234567)۔' });
       return;
     }
-    if (!serviceTitle) {
+    if (!serviceMeta) {
       res.status(400).json({ error: 'منتخب سروس درست نہیں ہے۔' });
       return;
     }
@@ -461,72 +705,117 @@ async function startServer() {
       return;
     }
 
-    let originalFileName: string | null = null;
-    let storedFileName: string | null = null;
-    let fileMimeType: string | null = null;
-    let fileSizeBytes: number | null = null;
+    const incomingFiles: Array<{ name?: unknown; type?: unknown; dataBase64?: unknown }> =
+      Array.isArray(body?.files)
+        ? body.files
+        : body?.file && typeof body.file === 'object'
+          ? [body.file]
+          : [];
 
-    if (body?.file && typeof body.file === 'object') {
-      const rawName = typeof body.file.name === 'string' ? path.basename(body.file.name) : '';
-      const ext = path.extname(rawName).toLowerCase();
-      const rawBase64 =
-        typeof body.file.dataBase64 === 'string' ? body.file.dataBase64 : '';
-      const rawType = typeof body.file.type === 'string' ? body.file.type.slice(0, 100) : '';
-
-      if (!rawName || !ALLOWED_EXTENSIONS.has(ext)) {
-        res.status(400).json({
-          error: 'صرف PDF, JPG, PNG, DOC یا DOCX فائل اپلوڈ کرنے کی اجازت ہے۔',
-        });
-        return;
-      }
-
-      const cleanedBase64 = rawBase64.includes(',')
-        ? rawBase64.split(',').pop() || ''
-        : rawBase64;
-      const buffer = Buffer.from(cleanedBase64, 'base64');
-
-      if (buffer.length === 0 || buffer.length > MAX_FILE_BYTES) {
-        res.status(400).json({ error: 'فائل کا سائز زیادہ سے زیادہ 8 MB ہو سکتا ہے۔' });
-        return;
-      }
-
-      const safeFileName = `${crypto.randomUUID()}${ext}`;
-      const targetPath = path.resolve(UPLOADS_DIR, safeFileName);
-      if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
-        res.status(400).json({ error: 'فائل محفوظ کرنے میں مسئلہ پیش آیا۔' });
-        return;
-      }
-
-      await fs.writeFile(targetPath, buffer);
-      originalFileName = rawName.slice(0, 140);
-      storedFileName = safeFileName;
-      fileMimeType = rawType || 'application/octet-stream';
-      fileSizeBytes = buffer.length;
+    if (incomingFiles.length > MAX_FILES_PER_ORDER) {
+      res
+        .status(400)
+        .json({ error: 'زیادہ سے زیادہ 10 فائلیں اپلوڈ کی جا سکتی ہیں۔' });
+      return;
     }
+
+    const storedFiles: StoredOrderFile[] = [];
+    const writtenPaths: string[] = [];
+
+    try {
+      for (const fileItem of incomingFiles) {
+        if (!fileItem || typeof fileItem !== 'object') continue;
+        const rawName =
+          typeof fileItem.name === 'string' ? path.basename(fileItem.name) : '';
+        const ext = path.extname(rawName).toLowerCase();
+        const rawBase64 =
+          typeof fileItem.dataBase64 === 'string' ? fileItem.dataBase64 : '';
+        const rawType =
+          typeof fileItem.type === 'string' ? fileItem.type.slice(0, 100) : '';
+
+        if (!rawName || !ALLOWED_EXTENSIONS.has(ext)) {
+          throw new Error('صرف JPG, PNG, PDF, DOC یا DOCX فائل اپلوڈ کرنے کی اجازت ہے۔');
+        }
+
+        const cleanedBase64 = rawBase64.includes(',')
+          ? rawBase64.split(',').pop() || ''
+          : rawBase64;
+        const buffer = Buffer.from(cleanedBase64, 'base64');
+
+        if (buffer.length === 0 || buffer.length > MAX_FILE_BYTES) {
+          throw new Error('ہر فائل کا سائز زیادہ سے زیادہ 5 MB ہو سکتا ہے۔');
+        }
+
+        const safeFileName = `${crypto.randomUUID()}${ext}`;
+        const targetPath = path.resolve(UPLOADS_DIR, safeFileName);
+        if (!targetPath.startsWith(UPLOADS_DIR + path.sep)) {
+          throw new Error('فائل محفوظ کرنے میں مسئلہ پیش آیا۔');
+        }
+
+        await fs.writeFile(targetPath, buffer);
+        writtenPaths.push(targetPath);
+
+        storedFiles.push({
+          id: crypto.randomUUID(),
+          originalFileName: rawName.slice(0, 140),
+          storedFileName: safeFileName,
+          fileMimeType: rawType || 'application/octet-stream',
+          fileSizeBytes: buffer.length,
+        });
+      }
+    } catch (err) {
+      for (const p of writtenPaths) {
+        await fs.unlink(p).catch(() => {});
+      }
+      const message =
+        err instanceof Error ? err.message : 'فائل محفوظ کرنے میں مسئلہ پیش آیا۔';
+      res.status(400).json({ error: message });
+      return;
+    }
+
+    const effectiveRate = customRate !== null ? customRate : serviceMeta.rate;
+    const estimatedTotal =
+      typeof effectiveRate === 'number' ? effectiveRate * copies : null;
+
+    const optionalSession = getOptionalSession(req);
+    const customerCnic =
+      optionalSession?.role === 'customer' && optionalSession.cnicNormalized
+        ? optionalSession.cnicNormalized
+        : null;
 
     const now = new Date().toISOString();
     let createdOrder: StoredOrder | null = null;
 
     await enqueueWrite(async () => {
       const orders = await readOrders();
-      const nextNum = 1001 + orders.length;
-      const id = `RR-${nextNum}`;
+      const maxExisting = orders.reduce((max, o) => {
+        const m = o.id.match(/^RR-(\d+)$/i);
+        return m ? Math.max(max, Number(m[1])) : max;
+      }, 1000);
+      const id = `RR-${Math.max(maxExisting + 1, 1001 + orders.length)}`;
+
+      const firstFile = storedFiles[0] ?? null;
       const order: StoredOrder = {
         id,
         customer,
         phone: phoneNormalized,
         phoneNormalized,
+        customerCnic,
         serviceId,
-        serviceTitle,
+        serviceTitle: serviceMeta.title,
         printSide,
         copies,
+        rate: effectiveRate,
+        estimatedTotal,
+        finalPrice: null,
         details,
         adminNote: '',
         status: 'pending',
-        originalFileName,
-        storedFileName,
-        fileMimeType,
-        fileSizeBytes,
+        files: storedFiles,
+        originalFileName: firstFile?.originalFileName ?? null,
+        storedFileName: firstFile?.storedFileName ?? null,
+        fileMimeType: firstFile?.fileMimeType ?? null,
+        fileSizeBytes: firstFile?.fileSizeBytes ?? null,
         createdAt: now,
         updatedAt: now,
       };
@@ -543,7 +832,7 @@ async function startServer() {
     res.status(201).json({ order: sanitizeOrderForClient(createdOrder) });
   });
 
-  // Public 2-factor order tracking (requires both Order ID + Phone)
+  // Public 2-factor order tracking (requires Order ID + Phone)
   app.post('/api/orders/track', async (req: Request, res: Response) => {
     const body = req.body as { orderId?: unknown; phone?: unknown };
     const orderId =
@@ -571,19 +860,24 @@ async function startServer() {
     res.json({ order: sanitizeOrderForClient(match) });
   });
 
-  // Customer Portal orders (only returns orders for authenticated customer's phone)
+  // Customer Portal orders (returns orders for authenticated customer's phone or CNIC)
   app.get(
     '/api/customer/orders',
     requireAuth(['customer']),
     async (req: AuthenticatedRequest, res: Response) => {
       const phone = req.session?.phoneNormalized;
-      if (!phone) {
-        res.status(403).json({ error: 'کسٹمر نمبر کی تصدیق درکار ہے۔' });
+      const cnic = req.session?.cnicNormalized;
+      if (!phone && !cnic) {
+        res.status(403).json({ error: 'کسٹمر کی تصدیق درکار ہے۔' });
         return;
       }
       const orders = await readOrders();
       const mine = orders
-        .filter((o) => o.phoneNormalized === phone)
+        .filter(
+          (o) =>
+            (phone && o.phoneNormalized === phone) ||
+            (cnic && o.customerCnic === cnic)
+        )
         .map(sanitizeOrderForClient);
       res.json({ orders: mine });
     }
@@ -599,7 +893,7 @@ async function startServer() {
     }
   );
 
-  // Admin Portal: update status and adminNote
+  // Admin Portal: update status, finalPrice, and adminNote
   app.patch(
     '/api/admin/orders/:id',
     requireAuth(['admin']),
@@ -608,6 +902,7 @@ async function startServer() {
       const body = req.body as {
         status?: unknown;
         adminNote?: unknown;
+        finalPrice?: unknown;
       };
 
       const nextStatus =
@@ -619,6 +914,20 @@ async function startServer() {
         typeof body?.adminNote === 'string'
           ? body.adminNote.trim().slice(0, 500)
           : undefined;
+
+      let nextFinalPrice: number | null | undefined = undefined;
+      if (body?.finalPrice === null || body?.finalPrice === '') {
+        nextFinalPrice = null;
+      } else if (body?.finalPrice !== undefined) {
+        const parsed = Number(body.finalPrice);
+        if (!Number.isInteger(parsed) || parsed < 0 || parsed > 500000) {
+          res
+            .status(400)
+            .json({ error: 'حتمی بل 0 سے 500,000 روپے کے درمیان صحیح عدد ہونا چاہیے۔' });
+          return;
+        }
+        nextFinalPrice = parsed;
+      }
 
       let updatedOrder: StoredOrder | null = null;
 
@@ -632,6 +941,12 @@ async function startServer() {
           ...current,
           status: nextStatus ?? current.status,
           adminNote: nextAdminNote !== undefined ? nextAdminNote : current.adminNote,
+          finalPrice:
+            nextFinalPrice !== undefined
+              ? nextFinalPrice
+              : typeof current.finalPrice === 'number'
+                ? current.finalPrice
+                : null,
           updatedAt: new Date().toISOString(),
         };
         await writeOrders(orders);
@@ -647,21 +962,43 @@ async function startServer() {
     }
   );
 
-  // Admin Portal: download uploaded file safely
+  // Admin Portal: download specific attachment (or legacy single attachment)
   app.get(
-    '/api/admin/uploads/:id',
+    '/api/admin/uploads/:id/:fileId?',
     requireAuth(['admin']),
     async (req: AuthenticatedRequest, res: Response) => {
       const orderId = req.params.id?.trim().toUpperCase();
+      const fileId = req.params.fileId?.trim();
       const orders = await readOrders();
       const order = orders.find((o) => o.id.toUpperCase() === orderId);
 
-      if (!order || !order.storedFileName) {
+      if (!order) {
+        res.status(404).json({ error: 'آرڈر موجود نہیں ہے۔' });
+        return;
+      }
+
+      let targetStoredName: string | null = null;
+      let targetDownloadName: string | null = null;
+
+      if (Array.isArray(order.files) && order.files.length > 0) {
+        const matched = fileId
+          ? order.files.find((f) => f.id === fileId)
+          : order.files[0];
+        if (matched) {
+          targetStoredName = matched.storedFileName;
+          targetDownloadName = matched.originalFileName;
+        }
+      } else if (!fileId || fileId === 'legacy-0') {
+        targetStoredName = order.storedFileName;
+        targetDownloadName = order.originalFileName;
+      }
+
+      if (!targetStoredName) {
         res.status(404).json({ error: 'فائل موجود نہیں ہے۔' });
         return;
       }
 
-      const safeBasename = path.basename(order.storedFileName);
+      const safeBasename = path.basename(targetStoredName);
       const resolvedPath = path.resolve(UPLOADS_DIR, safeBasename);
       if (!resolvedPath.startsWith(UPLOADS_DIR + path.sep)) {
         res.status(403).json({ error: 'فائل تک رسائی ممنوع ہے۔' });
@@ -675,25 +1012,32 @@ async function startServer() {
         return;
       }
 
-      const downloadName = order.originalFileName || safeBasename;
-      res.download(resolvedPath, downloadName);
+      res.download(resolvedPath, targetDownloadName || safeBasename);
     }
   );
 
-  // Admin Portal: delete order
+  // Admin Portal: delete order + all attachments
   app.delete(
     '/api/admin/orders/:id',
     requireAuth(['admin']),
     async (req: AuthenticatedRequest, res: Response) => {
       const orderId = req.params.id?.trim().toUpperCase();
       let deleted = false;
-      let fileToRemove: string | null = null;
+      const filesToRemove: string[] = [];
 
       await enqueueWrite(async () => {
         const orders = await readOrders();
         const idx = orders.findIndex((o) => o.id.toUpperCase() === orderId);
         if (idx === -1) return;
-        fileToRemove = orders[idx].storedFileName;
+        const target = orders[idx];
+        if (Array.isArray(target.files)) {
+          for (const f of target.files) {
+            filesToRemove.push(f.storedFileName);
+          }
+        }
+        if (target.storedFileName) {
+          filesToRemove.push(target.storedFileName);
+        }
         orders.splice(idx, 1);
         await writeOrders(orders);
         deleted = true;
@@ -704,8 +1048,9 @@ async function startServer() {
         return;
       }
 
-      if (fileToRemove) {
-        const resolvedPath = path.resolve(UPLOADS_DIR, path.basename(fileToRemove));
+      const uniqueFiles = new Set(filesToRemove);
+      for (const fileName of uniqueFiles) {
+        const resolvedPath = path.resolve(UPLOADS_DIR, path.basename(fileName));
         if (resolvedPath.startsWith(UPLOADS_DIR + path.sep)) {
           await fs.unlink(resolvedPath).catch(() => {});
         }
